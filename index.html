@@ -365,6 +365,12 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
       <div class="relax-list" id="relaxList"></div>
       <button type="button" class="relax-addbtn" id="relaxAdd">+ Add a tip</button>
     </section>
+    <section class="relax-sec" aria-label="Punchlines">
+      <h3>😂 Punchlines</h3>
+      <p class="hint">Jokes that make you laugh. Tap the setup to reveal the punchline.</p>
+      <div class="relax-list" id="punchList"></div>
+      <button type="button" class="relax-addbtn" id="punchAdd">+ Add a joke</button>
+    </section>
     <section class="kit" aria-label="Emergency kit">
       <h3>💛 Emergency kit</h3>
       <p class="hint">For low days. Open this and let it lift you — a note to future-you, a perfect-day memory, photos, videos, links.</p>
@@ -1112,75 +1118,77 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
     const t = $("goalText").value.trim(); if (!t) return;
     $("goalText").value = ""; addGoal(t);
   });
-      // ---------- how to relax (multiple collapsible cards, inline edit) ----------
-  const relax = [];
-  const relaxOpen = new Set();
-  const relaxEditing = new Set();
-  async function loadRelax() {
-    if (!sb) return;
-    const { data, error } = await sb.from("relax").select("id,title,body").order("created_at");
-    if (error) return;
-    relax.length = 0; data.forEach(r => relax.push(r)); renderRelax();
-  }
-  function renderRelax() {
-    const box = $("relaxList"); box.innerHTML = "";
-    if (!relax.length) {
-      const p = document.createElement("p"); p.className = "relax-empty";
-      p.textContent = "No tips yet. Add one below.";
-      box.appendChild(p); return;
+  // ---------- collapsible card lists (how to relax, punchlines) ----------
+  // cfg: table, listId, addId, empty, newTitle, titlePh, bodyPh, noun
+  function cardList(cfg) {
+    const items = [], open = new Set(), editing = new Set();
+    async function load() {
+      if (!sb) return;
+      const { data, error } = await sb.from(cfg.table).select("id,title,body").order("created_at");
+      if (error) return;
+      items.length = 0; data.forEach(r => items.push(r)); render();
     }
-    relax.forEach(r => {
-      const open = relaxOpen.has(r.id), editing = relaxEditing.has(r.id);
-      const card = document.createElement("div"); card.className = "relax-card";
-      const head = document.createElement("div"); head.className = "relax-head";
-      const tog = document.createElement("span"); tog.className = "relax-toggle"; tog.textContent = (open || editing) ? "−" : "+";
-      const ttl = document.createElement("h4"); ttl.className = "relax-title"; ttl.textContent = r.title || "Untitled";
-      head.append(tog, ttl);
-      head.onclick = () => { if (editing) return; if (open) relaxOpen.delete(r.id); else relaxOpen.add(r.id); renderRelax(); };
-      card.appendChild(head);
-      if (editing) {
-        const body = document.createElement("div"); body.className = "relax-body";
-        const ti = document.createElement("input"); ti.className = "relax-tedit"; ti.value = r.title; ti.placeholder = "Title";
-        const ta = document.createElement("textarea"); ta.className = "relax-bedit"; ta.value = r.body; ta.placeholder = "What helps?";
-        const acts = document.createElement("div"); acts.className = "relax-actions";
-        const save = document.createElement("button"); save.type = "button"; save.className = "relax-mini"; save.textContent = "Save";
-        save.onclick = () => saveRelax(r, ti.value, ta.value);
-        const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "relax-mini"; cancel.textContent = "Cancel";
-        cancel.onclick = () => { relaxEditing.delete(r.id); renderRelax(); };
-        acts.append(save, cancel); body.append(ti, ta, acts); card.appendChild(body);
-        setTimeout(() => ti.focus(), 0);
-      } else if (open) {
-        const body = document.createElement("div"); body.className = "relax-body";
-        const view = document.createElement("div"); view.className = "relax-view"; view.textContent = r.body || "(empty)";
-        const acts = document.createElement("div"); acts.className = "relax-actions";
-        const ed = document.createElement("button"); ed.type = "button"; ed.className = "relax-mini"; ed.textContent = "Edit";
-        ed.onclick = () => { relaxEditing.add(r.id); renderRelax(); };
-        const del = document.createElement("button"); del.type = "button"; del.className = "relax-mini"; del.textContent = "Delete";
-        del.onclick = () => removeRelax(r);
-        acts.append(ed, del); body.append(view, acts); card.appendChild(body);
+    function btn(text, onclick) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "relax-mini";
+      b.textContent = text; b.onclick = onclick; return b;
+    }
+    function render() {
+      const box = $(cfg.listId); box.innerHTML = "";
+      if (!items.length) {
+        const p = document.createElement("p"); p.className = "relax-empty";
+        p.textContent = cfg.empty; box.appendChild(p); return;
       }
-      box.appendChild(card);
-    });
+      items.forEach(r => {
+        const isOpen = open.has(r.id), isEditing = editing.has(r.id);
+        const card = document.createElement("div"); card.className = "relax-card";
+        const head = document.createElement("div"); head.className = "relax-head";
+        const tog = document.createElement("span"); tog.className = "relax-toggle"; tog.textContent = (isOpen || isEditing) ? "−" : "+";
+        const ttl = document.createElement("h4"); ttl.className = "relax-title"; ttl.textContent = r.title || "Untitled";
+        head.append(tog, ttl);
+        head.onclick = () => { if (isEditing) return; if (isOpen) open.delete(r.id); else open.add(r.id); render(); };
+        card.appendChild(head);
+        const body = document.createElement("div"); body.className = "relax-body";
+        const acts = document.createElement("div"); acts.className = "relax-actions";
+        if (isEditing) {
+          const ti = document.createElement("input"); ti.className = "relax-tedit"; ti.value = r.title; ti.placeholder = cfg.titlePh;
+          const ta = document.createElement("textarea"); ta.className = "relax-bedit"; ta.value = r.body; ta.placeholder = cfg.bodyPh;
+          acts.append(btn("Save", () => save(r, ti.value, ta.value)), btn("Cancel", () => { editing.delete(r.id); render(); }));
+          body.append(ti, ta, acts); card.appendChild(body);
+          setTimeout(() => ti.focus(), 0);
+        } else if (isOpen) {
+          const view = document.createElement("div"); view.className = "relax-view"; view.textContent = r.body || "(empty)";
+          acts.append(btn("Edit", () => { editing.add(r.id); render(); }), btn("Delete", () => remove(r)));
+          body.append(view, acts); card.appendChild(body);
+        }
+        box.appendChild(card);
+      });
+    }
+    async function add() {
+      if (!sb) return;
+      const { data, error } = await sb.from(cfg.table).insert({ title: cfg.newTitle, body: "" }).select();
+      if (error) { setStatus("Couldn’t add: " + error.message); return; }
+      if (data && data[0]) { items.push(data[0]); editing.add(data[0].id); } render();
+    }
+    async function save(r, title, body) {
+      r.title = title.trim() || "Untitled"; r.body = body;
+      editing.delete(r.id); open.add(r.id); render();
+      if (sb) { const { error } = await sb.from(cfg.table).update({ title: r.title, body: r.body }).eq("id", r.id);
+        if (error) setStatus("Couldn’t save: " + error.message); }
+    }
+    async function remove(r) {
+      if (!confirm("Delete “" + (r.title || "this " + cfg.noun) + "”?")) return;
+      if (sb) await sb.from(cfg.table).delete().eq("id", r.id);
+      const i = items.indexOf(r); if (i >= 0) items.splice(i, 1);
+      open.delete(r.id); editing.delete(r.id); render();
+    }
+    $(cfg.addId).onclick = add;
+    function clear() { items.length = 0; open.clear(); editing.clear(); render(); }
+    return { load, clear };
   }
-  async function addRelax() {
-    if (!sb) return;
-    const { data, error } = await sb.from("relax").insert({ title: "New tip", body: "" }).select();
-    if (error) { setStatus("Couldn’t add: " + error.message); return; }
-    if (data && data[0]) { relax.push(data[0]); relaxEditing.add(data[0].id); } renderRelax();
-  }
-  async function saveRelax(r, title, body) {
-    r.title = title.trim() || "Untitled"; r.body = body;
-    relaxEditing.delete(r.id); relaxOpen.add(r.id); renderRelax();
-    if (sb) { const { error } = await sb.from("relax").update({ title: r.title, body: r.body }).eq("id", r.id);
-      if (error) setStatus("Couldn’t save: " + error.message); }
-  }
-  async function removeRelax(r) {
-    if (!confirm("Delete “" + (r.title || "this tip") + "”?")) return;
-    if (sb) await sb.from("relax").delete().eq("id", r.id);
-    const i = relax.indexOf(r); if (i >= 0) relax.splice(i, 1);
-    relaxOpen.delete(r.id); relaxEditing.delete(r.id); renderRelax();
-  }
-  $("relaxAdd").onclick = addRelax;
+  const relaxCards = cardList({ table: "relax", listId: "relaxList", addId: "relaxAdd", empty: "No tips yet. Add one below.",
+    newTitle: "New tip", titlePh: "Title", bodyPh: "What helps?", noun: "tip" });
+  const punchCards = cardList({ table: "punchlines", listId: "punchList", addId: "punchAdd", empty: "No jokes yet. Add one below.",
+    newTitle: "New joke", titlePh: "Setup", bodyPh: "Punchline", noun: "joke" });
   // ---------- emergency kit ----------
   const kit = [];
   async function loadKit() {
@@ -1257,14 +1265,14 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
   // ---------- sign in ----------
   $("loginPanda").innerHTML = PANDA_HEAD;
   function showLogin(msg) {
-      uid = null; entries.clear(); signed.clear(); goals.length = 0; renderGoals(); kit.length = 0; renderKit(); relax.length = 0; renderRelax();
+      uid = null; entries.clear(); signed.clear(); goals.length = 0; renderGoals(); kit.length = 0; renderKit(); relaxCards.clear(); punchCards.clear();
     $("app").hidden = true; $("login").hidden = false;
     $("loginMsg").textContent = msg || "";
   }
   function startApp(session) {
     uid = session.user.id;
     $("login").hidden = true; $("app").hidden = false; $("attachRow").hidden = false;
-    render(); store.load(); loadGoals(); loadKit();loadRelax();
+    render(); store.load(); loadGoals(); loadKit(); relaxCards.load(); punchCards.load();
   }
   let authMode = "signin";
   const setMsg = (t, ok) => { const m = $("loginMsg"); m.textContent = t || ""; m.classList.toggle("ok", !!ok); };
