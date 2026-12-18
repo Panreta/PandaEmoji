@@ -14,6 +14,7 @@
   --leaf:#86C062; --blush:#EE9C92; --sky:#EAF3EE; --focus:#2F7DD1;
   --f1:#A7B0A4; --f2:#C3CC8E; --f3:#8DC56A; --f4:#4FA654; --f5:#EE9C92;
   --grass:#CFE6BE; --grass2:#C3DEAF; --grass-line:#B5D29F; --soil:#A9835E; --soil2:#8C6A4A;
+  --w-sun:#D98E1F; --w-rain:#3A86D4; --w-cloud:#D16A8A; --w-storm:#7D62C9; --w-snow:#2A9C8F;
   --hand:"Kalam","Comic Sans MS","Segoe Print",cursive;
   --sans:"Bricolage Grotesque",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
   color-scheme:light;
@@ -28,6 +29,7 @@
     --leaf:#7FBF5C; --sky:#182019; --focus:#7DB7F5;
     --f1:#5F6A5C; --f2:#8E9A57; --f3:#6FAE4E; --f4:#4E9E4E; --f5:#E88D83;
     --grass:#2E4229; --grass2:#2A3C25; --grass-line:#3A5233; --soil:#5E4733; --soil2:#4C3929;
+    --w-sun:#C98318; --w-storm:#8A70D6;
     color-scheme:dark;
   }
 }
@@ -37,6 +39,7 @@
   --leaf:#7FBF5C; --sky:#182019; --focus:#7DB7F5;
   --f1:#5F6A5C; --f2:#8E9A57; --f3:#6FAE4E; --f4:#4E9E4E; --f5:#E88D83;
   --grass:#2E4229; --grass2:#2A3C25; --grass-line:#3A5233; --soil:#5E4733; --soil2:#4C3929;
+  --w-sun:#C98318; --w-storm:#8A70D6;
   color-scheme:dark;
 }
 *,*::before,*::after{box-sizing:inherit}
@@ -150,6 +153,30 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
 .bar{height:14px;border-radius:7px;background:var(--mist);display:flex;overflow:hidden}
 .bar span{height:100%}
 .mixrow .n{color:var(--ink-soft);text-align:right;font-size:.8rem}
+
+/* weather */
+.wx{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.wx-label{font-size:.82rem;color:var(--ink-soft);margin-right:2px}
+.wxb{border:1.5px solid var(--rule);background:transparent;border-radius:999px;padding:1px 10px 1px 8px;cursor:pointer;font-size:.82rem;display:flex;align-items:center;gap:5px}
+.wxb i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.wxb[aria-pressed=true]{border-color:var(--ink);background:var(--mist);font-weight:600}
+.wx-strip{display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:2px;margin-bottom:4px}
+.wx-cell{aspect-ratio:1;border:none;padding:0;border-radius:4px;background:var(--mist);cursor:pointer;display:grid;place-items:center;font-size:clamp(7px,1.3vw,11px);line-height:1;min-width:0}
+.wx-cell.sel{outline:2px solid var(--ink);outline-offset:1px}
+.wx-axis{display:flex;justify-content:space-between;font-size:.72rem;color:var(--ink-soft);margin-bottom:12px}
+.wx-rows{display:grid;gap:8px}
+.wx-rows .mixrow{grid-template-columns:128px 1fr 74px}
+.wx-name{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.wx-name i{width:10px;height:10px;border-radius:3px;flex:none}
+.wx-rows .bar span + span{margin-left:2px}
+.wx-empty{font-size:.85rem;color:var(--ink-soft);margin:0}
+@keyframes wxspin{to{transform:rotate(360deg)}}
+@keyframes wxdrop{from{transform:translateY(-6px);opacity:0}30%{opacity:1}to{transform:translateY(10px);opacity:0}}
+@keyframes wxdrift{0%,100%{transform:translateX(0)}50%{transform:translateX(4px)}}
+.wx-rays{transform-box:fill-box;transform-origin:center;animation:wxspin 30s linear infinite}
+.wx-drop{animation:wxdrop 1.4s linear infinite}
+.wx-cloud{animation:wxdrift 6s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.wx-rays,.wx-drop,.wx-cloud{animation:none}}
 
 .bright{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .bright li{background:var(--page);border-radius:14px;padding:10px 14px;border-left:5px solid var(--f5)}
@@ -317,6 +344,7 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
 
       <div class="paper" id="paper">
         <h2 id="dateTitle"></h2>
+        <div class="wx" id="wx" role="group" aria-label="Weather that day"></div>
         <ul class="lines" id="bullets"></ul>
       </div>
 
@@ -401,6 +429,12 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
       </div>
 
       <div class="panel">
+        <h3>Weather &amp; you</h3>
+        <p class="hint">The last 30 days of weather, then how you actually felt on each kind of day. Every weather has its own color, and none of them means good or bad.</p>
+        <div id="wxChart"></div>
+      </div>
+
+      <div class="panel">
         <h3>What you’ve been working on</h3>
         <p class="hint">Bullets per focus area, split by feeling.</p>
         <div class="mix" id="mix"></div>
@@ -454,10 +488,20 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
     {name:"Theory", icon:"⚛️"},
     {name:"Engineer", icon:"⚙️"},
     {name:"Exercise", icon:"☯"},
+    {name:"Art", icon:"🎨"},
     {name:"Other", icon:"✨"}
   ];
   const TAG_ICON = Object.fromEntries(TAGS.map(t => [t.name, t.icon]));
   const TAG_NAMES = TAGS.map(t => t.name);
+  // weather is a category, not a scale: equal-lightness hues so rain never reads as "worse" than sun
+  const WEATHER = [
+    {k:"sunny",  e:"☀️", l:"Sunny",  c:"var(--w-sun)"},
+    {k:"rainy",  e:"🌧️", l:"Rainy",  c:"var(--w-rain)"},
+    {k:"cloudy", e:"☁️", l:"Cloudy", c:"var(--w-cloud)"},
+    {k:"stormy", e:"⛈️", l:"Stormy", c:"var(--w-storm)"},
+    {k:"snowy",  e:"❄️", l:"Snowy",  c:"var(--w-snow)"}
+  ];
+  const WX = Object.fromEntries(WEATHER.map(w => [w.k, w]));
   const feelVar = v => `var(--f${v})`;
   const $ = id => document.getElementById(id);
 
@@ -532,10 +576,14 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
     saving: new Map(),
     async load() {
       setStatus("Loading your notebook…");
-      const { data, error } = await sb.from("entries").select("date, tile, items").eq("nb", NB);
+      let { data, error } = await sb.from("entries").select("date, tile, items, weather").eq("nb", NB);
+      if (error && /weather/i.test(error.message)) {
+        hasWeather = false;
+        ({ data, error } = await sb.from("entries").select("date, tile, items").eq("nb", NB));
+      }
       if (error) { setStatus("Couldn’t load your notebook: " + error.message); return; }
       entries.clear();
-      data.forEach(r => entries.set(r.date, { nb: NB, date: r.date, tile: r.tile, items: r.items || [] }));
+      data.forEach(r => entries.set(r.date, { nb: NB, date: r.date, tile: r.tile, items: r.items || [], weather: WX[r.weather] ? r.weather : null }));
       await signPaths(data.flatMap(r => (r.items || []).flatMap(it => (it.media || []).map(m => m.path))));
       setStatus("Synced.");
       render();
@@ -544,13 +592,15 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
       const prev = this.saving.get(date) || Promise.resolve();
       const next = prev.then(async () => {
         const cur = entries.get(date);
-        const { error } = (!cur || !cur.items.length)
+        const row = cur && {
+          user_id: uid, nb: NB, date,
+          tile: Number.isInteger(cur.tile) ? cur.tile : null,
+          items: cur.items, updated_at: new Date().toISOString()
+        };
+        if (row && hasWeather) row.weather = cur.weather || null;
+        const { error } = (!cur || (!cur.items.length && !(hasWeather && cur.weather)))
           ? await sb.from("entries").delete().eq("nb", NB).eq("date", date)
-          : await sb.from("entries").upsert({
-              user_id: uid, nb: NB, date,
-              tile: Number.isInteger(cur.tile) ? cur.tile : null,
-              items: cur.items, updated_at: new Date().toISOString()
-            }, { onConflict: "user_id,nb,date" });
+          : await sb.from("entries").upsert(row, { onConflict: "user_id,nb,date" });
         if (error) throw error;
         setStatus("Saved.");
       }).catch(err => setStatus("Couldn’t save that change: " + ((err && err.message) || "check your connection") + "."));
@@ -559,6 +609,32 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
     }
   };
   const setStatus = t => { $("status").textContent = t; };
+  let hasWeather = true; // false until SQL/weather.sql has been run in Supabase
+
+  // ---------- weather (one per day, picked on the diary page) ----------
+  function renderWeatherPicker() {
+    const box = $("wx"); box.innerHTML = "";
+    const lab = document.createElement("span"); lab.className = "wx-label"; lab.textContent = "Weather:";
+    box.appendChild(lab);
+    const cur = (entries.get(selected) || {}).weather;
+    WEATHER.forEach(w => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "wxb";
+      b.setAttribute("aria-pressed", cur === w.k);
+      b.innerHTML = `<i style="background:${w.c}"></i><span></span>`;
+      b.lastChild.textContent = w.e + " " + w.l;
+      b.title = cur === w.k ? "Tap again to clear" : "Set the weather to " + w.l;
+      b.onclick = () => setWeather(cur === w.k ? null : w.k);
+      box.appendChild(b);
+    });
+  }
+  function setWeather(k) {
+    if (!hasWeather) { setStatus("To save weather, run SQL/weather.sql in Supabase › SQL Editor, then reload."); return; }
+    let e = entries.get(selected);
+    if (!e) { if (!k) return; e = {nb:NB, date:selected, tile:null, items:[], weather:null}; entries.set(selected, e); }
+    e.weather = k;
+    if (!e.items.length && !k) entries.delete(selected);
+    render(); store.save(selected);
+  }
 
   // ---------- journal ----------
   function buildControls() {
@@ -605,6 +681,7 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
     sm.textContent = selected === t ? "Today" : selected === addDays(t,-1) ? "Yesterday" : selected;
     $("dateTitle").append(h, sm);
     $("datePick").value = selected;
+    renderWeatherPicker();
     $("next").disabled = selected >= t;
     $("next").style.opacity = selected >= t ? .35 : 1;
 
@@ -663,7 +740,7 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
     const gone = e.items.find(x => x.id === id);
     if (gone && gone.media) mediaStore.remove(gone.media);
     e.items = e.items.filter(x => x.id !== id);
-    if (!e.items.length) entries.delete(selected);
+    if (!e.items.length && !e.weather) entries.delete(selected);
     if (editing === id) resetForm();
     render(); store.save(selected);
   }
@@ -694,7 +771,8 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
     }
     mediaStore.remove(removedMedia);
     let e = entries.get(date);
-    if (!e) { e = {nb:NB, date, tile:pickTile(date), items:[]}; entries.set(date, e); }
+    if (!e) { e = {nb:NB, date, tile:null, items:[], weather:null}; entries.set(date, e); }
+    if (!Number.isInteger(e.tile)) e.tile = pickTile(date);
     if (editId) {
       const it = e.items.find(x => x.id === editId);
       if (it) Object.assign(it, {text, mins, feel, tag, media});
@@ -849,6 +927,7 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
     title.textContent = parse(mk + "-01").toLocaleDateString("en-US",{month:"long", year:"numeric"});
     const sub = el("text", {x:16, y:46, "font-size":"12", fill:"var(--ink-soft)"}, svg);
     sub.textContent = layout.size === 1 ? "1 day planted" : `${layout.size} days planted`;
+    drawWeather(svg, (entries.get(selected) || {}).weather);
 
     const tiles = [];
     for (let k = 0; k < TILES; k++) tiles.push({k, c:k % COLS, r:Math.floor(k / COLS)});
@@ -970,6 +1049,111 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
     firstGrow = false;
   }
 
+  // a small weather scene in the garden's sky for the selected day
+  function drawWeather(svg, k) {
+    if (!WX[k]) return;
+    const g = el("g", {"aria-label": `${pretty(selected)}: ${WX[k].l}`, role:"img"}, svg);
+    el("title", {}, g).textContent = WX[k].e + " " + WX[k].l;
+    const cx = 418, cy = 44;
+    const cloud = (x, y, fill, cls) => {
+      const c = el("g", {class: cls || ""}, g);
+      [[2, "var(--rule)"], [0, fill]].forEach(([o, f]) => {   // soft shadow, then the cloud
+        el("ellipse", {cx:x+o, cy:y+6+o, rx:22, ry:9, fill:f}, c);
+        el("circle", {cx:x-8+o, cy:y+1+o, r:9, fill:f}, c);
+        el("circle", {cx:x+6+o, cy:y-3+o, r:12, fill:f}, c);
+      });
+      return c;
+    };
+    if (k === "sunny") {
+      const rays = el("g", {class:"wx-rays"}, g);
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4;
+        el("line", {x1:cx + Math.cos(a)*20, y1:cy + Math.sin(a)*20, x2:cx + Math.cos(a)*28, y2:cy + Math.sin(a)*28,
+          stroke:"#F2B53C", "stroke-width":3, "stroke-linecap":"round"}, rays);
+      }
+      el("circle", {cx, cy, r:15, fill:"#F7C64A", stroke:"#E9A93A", "stroke-width":1.5}, g);
+      el("circle", {cx:cx-5, cy:cy+2, r:1.6, fill:"#7A5418"}, g);
+      el("circle", {cx:cx+5, cy:cy+2, r:1.6, fill:"#7A5418"}, g);
+      el("path", {d:`M${cx-4} ${cy+6} Q${cx} ${cy+9} ${cx+4} ${cy+6}`, stroke:"#7A5418", "stroke-width":1.3, fill:"none", "stroke-linecap":"round"}, g);
+    } else if (k === "cloudy") {
+      cloud(cx+8, cy-8, "#E6ECF2", "wx-cloud");
+      cloud(cx-6, cy+4, "#FFFFFF", "wx-cloud");
+    } else {
+      const fill = k === "stormy" ? "#C9CDE3" : "#FFFFFF";
+      cloud(cx, cy-6, fill);
+      if (k === "stormy") el("path", {d:`M${cx+2} ${cy+8} l-7 11 h6 l-4 10 l11 -14 h-6 l4 -7 z`, fill:"#F7C64A", stroke:"#E0A530", "stroke-width":1}, g);
+      const xs = k === "stormy" ? [-14, 16] : [-14, -4, 6, 16];
+      xs.forEach((dx, i) => {
+        const d = el("g", {class:"wx-drop", style:`animation-delay:${i*0.35}s`}, g);
+        if (k === "snowy") {
+          const x = cx + dx, y = cy + 16;
+          [0, 60, 120].forEach(a => el("line", {x1:x - 3.5*Math.cos(a*Math.PI/180), y1:y - 3.5*Math.sin(a*Math.PI/180),
+            x2:x + 3.5*Math.cos(a*Math.PI/180), y2:y + 3.5*Math.sin(a*Math.PI/180), stroke:"#8FC9E8", "stroke-width":1.4, "stroke-linecap":"round"}, d));
+        } else {
+          el("path", {d:`M${cx+dx} ${cy+12} q -2.5 4 0 6 q 2.5 -2 0 -6 z`, fill:"#5AA2E6"}, d);
+        }
+      });
+    }
+  }
+
+  // ---------- weather & feeling ----------
+  function renderWeatherChart() {
+    const box = $("wxChart"); box.innerHTML = "";
+    const t = todayISO();
+    const strip = document.createElement("div"); strip.className = "wx-strip";
+    let any = false;
+    for (let i = 29; i >= 0; i--) {
+      const ds = addDays(t, -i), w = WX[(entries.get(ds) || {}).weather];
+      const b = document.createElement("button"); b.type = "button";
+      b.className = "wx-cell" + (ds === selected ? " sel" : "");
+      if (w) { any = true; b.style.background = w.c; b.textContent = w.e; }
+      const s = dayStats(ds);
+      b.title = `${parse(ds).toLocaleDateString("en-US",{month:"short",day:"numeric"})}: ${w ? w.l : "no weather"}` +
+        (s ? `, felt ${FEELS[Math.round(s.avg)-1].l}` : "");
+      b.setAttribute("aria-label", b.title);
+      b.onclick = () => go(ds);
+      strip.appendChild(b);
+    }
+    const axis = document.createElement("div"); axis.className = "wx-axis";
+    axis.innerHTML = "<span>30 days ago</span><span>Today</span>";
+    box.append(strip, axis);
+    if (!hasWeather) {
+      const p = document.createElement("p"); p.className = "wx-empty";
+      p.textContent = "Run SQL/weather.sql in Supabase to start saving weather.";
+      box.appendChild(p); return;
+    }
+    // feeling distribution of bullets on each kind of day (all time)
+    const by = {}; WEATHER.forEach(w => by[w.k] = {days:0, feels:[0,0,0,0,0]});
+    entries.forEach(e => { if (!WX[e.weather]) return; by[e.weather].days++; e.items.forEach(it => by[e.weather].feels[it.feel-1]++); });
+    const used = WEATHER.filter(w => by[w.k].days);
+    if (!used.length) {
+      const p = document.createElement("p"); p.className = "wx-empty";
+      p.textContent = any ? "" : "Pick the weather at the top of your diary page and it’ll show up here.";
+      box.appendChild(p); return;
+    }
+    const rows = document.createElement("div"); rows.className = "wx-rows";
+    used.forEach(w => {
+      const { days, feels } = by[w.k], n = feels.reduce((a,b) => a+b, 0);
+      const row = document.createElement("div"); row.className = "mixrow";
+      const name = document.createElement("span"); name.className = "wx-name";
+      name.innerHTML = `<i style="background:${w.c}"></i><span></span>`;
+      name.lastChild.textContent = `${w.e} ${w.l} · ${days}d`;
+      const bar = document.createElement("div"); bar.className = "bar";
+      feels.forEach((c, k) => { if (c) {
+        const sp = document.createElement("span"); sp.style.width = (c/n*100) + "%"; sp.style.background = feelVar(k+1);
+        sp.title = `${w.l} days: ${c} ${FEELS[k].l} bullet${c>1?"s":""}`; bar.appendChild(sp);
+      } });
+      const avg = n ? FEELS[Math.round(feels.reduce((a,c,k) => a + c*(k+1), 0) / n) - 1] : null;
+      const lab = document.createElement("span"); lab.className = "n";
+      lab.textContent = avg ? `${avg.e} ${avg.l}` : "no bullets";
+      row.title = n ? `${w.l}: ${days} day${days>1?"s":""}, ${n} bullet${n>1?"s":""}, mostly ${avg.l}` : `${w.l}: ${days} day${days>1?"s":""}, no bullets yet`;
+      row.append(name, bar, lab); rows.appendChild(row);
+    });
+    const legend = document.createElement("div"); legend.className = "legend";
+    legend.innerHTML = FEELS.map(f => `<span><i style="background:${feelVar(f.v)}"></i>${f.l}</span>`).join("");
+    box.append(rows, legend);
+  }
+
   // ---------- stats ----------
   function renderStats() {
     const t = todayISO();
@@ -1065,7 +1249,7 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
     });
   }
 
-  function render() { renderJournal(); renderGrove(); renderStats(); renderCal(); renderMix(); renderBright(); }
+  function render() { renderJournal(); renderGrove(); renderStats(); renderCal(); renderWeatherChart(); renderMix(); renderBright(); }
 
   // change the panda's words every minute
   setInterval(() => { if (bubbleOpen) { pandaMsg++; renderGrove(); } }, 60000);
@@ -1119,76 +1303,129 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
     $("goalText").value = ""; addGoal(t);
   });
   // ---------- collapsible card lists (how to relax, punchlines) ----------
-  // cfg: table, listId, addId, empty, newTitle, titlePh, bodyPh, noun
+  // cfg: table, listId, addId, empty, titlePh, bodyPh, noun
+  // "+ Add" opens an unsaved draft; nothing is written until Save.
   function cardList(cfg) {
-    const items = [], open = new Set(), editing = new Set();
+    const items = [], open = new Set();
+    const editing = new Map();   // id -> { title, body } being edited
+    let draft = null;            // { title, body } for a new, unsaved card
+    let focusId = null;          // card whose title input should get focus after render
     async function load() {
       if (!sb) return;
       const { data, error } = await sb.from(cfg.table).select("id,title,body").order("created_at");
-      if (error) return;
+      if (error) { setStatus("Couldn’t load " + cfg.noun + "s: " + error.message); return; }
       items.length = 0; data.forEach(r => items.push(r)); render();
     }
     function btn(text, onclick) {
       const b = document.createElement("button"); b.type = "button"; b.className = "relax-mini";
       b.textContent = text; b.onclick = onclick; return b;
     }
+    function editor(buf, key, onSave, onCancel) {
+      const body = document.createElement("div"); body.className = "relax-body";
+      const ti = document.createElement("input"); ti.className = "relax-tedit"; ti.value = buf.title; ti.placeholder = cfg.titlePh;
+      const ta = document.createElement("textarea"); ta.className = "relax-bedit"; ta.value = buf.body; ta.placeholder = cfg.bodyPh;
+      ti.oninput = () => { buf.title = ti.value; };
+      ta.oninput = () => { buf.body = ta.value; };
+      const acts = document.createElement("div"); acts.className = "relax-actions";
+      acts.append(btn("Save", onSave), btn("Cancel", onCancel));
+      body.append(ti, ta, acts);
+      if (focusId === key) { focusId = null; setTimeout(() => ti.focus(), 0); }
+      return body;
+    }
     function render() {
       const box = $(cfg.listId); box.innerHTML = "";
-      if (!items.length) {
+      if (!items.length && !draft) {
         const p = document.createElement("p"); p.className = "relax-empty";
         p.textContent = cfg.empty; box.appendChild(p); return;
       }
       items.forEach(r => {
-        const isOpen = open.has(r.id), isEditing = editing.has(r.id);
+        const isOpen = open.has(r.id), buf = editing.get(r.id);
         const card = document.createElement("div"); card.className = "relax-card";
         const head = document.createElement("div"); head.className = "relax-head";
-        const tog = document.createElement("span"); tog.className = "relax-toggle"; tog.textContent = (isOpen || isEditing) ? "−" : "+";
+        const tog = document.createElement("span"); tog.className = "relax-toggle"; tog.textContent = (isOpen || buf) ? "−" : "+";
         const ttl = document.createElement("h4"); ttl.className = "relax-title"; ttl.textContent = r.title || "Untitled";
         head.append(tog, ttl);
-        head.onclick = () => { if (isEditing) return; if (isOpen) open.delete(r.id); else open.add(r.id); render(); };
+        head.onclick = () => { if (buf) return; if (isOpen) open.delete(r.id); else open.add(r.id); render(); };
         card.appendChild(head);
-        const body = document.createElement("div"); body.className = "relax-body";
-        const acts = document.createElement("div"); acts.className = "relax-actions";
-        if (isEditing) {
-          const ti = document.createElement("input"); ti.className = "relax-tedit"; ti.value = r.title; ti.placeholder = cfg.titlePh;
-          const ta = document.createElement("textarea"); ta.className = "relax-bedit"; ta.value = r.body; ta.placeholder = cfg.bodyPh;
-          acts.append(btn("Save", () => save(r, ti.value, ta.value)), btn("Cancel", () => { editing.delete(r.id); render(); }));
-          body.append(ti, ta, acts); card.appendChild(body);
-          setTimeout(() => ti.focus(), 0);
+        if (buf) {
+          card.appendChild(editor(buf, r.id, () => saveEdit(r), () => { editing.delete(r.id); render(); }));
         } else if (isOpen) {
+          const body = document.createElement("div"); body.className = "relax-body";
           const view = document.createElement("div"); view.className = "relax-view"; view.textContent = r.body || "(empty)";
-          acts.append(btn("Edit", () => { editing.add(r.id); render(); }), btn("Delete", () => remove(r)));
+          const acts = document.createElement("div"); acts.className = "relax-actions";
+          acts.append(btn("Edit", () => { editing.set(r.id, { title: r.title, body: r.body }); focusId = r.id; render(); }),
+                      btn("Delete", () => remove(r)));
           body.append(view, acts); card.appendChild(body);
         }
         box.appendChild(card);
       });
+      if (draft) {
+        const card = document.createElement("div"); card.className = "relax-card";
+        const head = document.createElement("div"); head.className = "relax-head";
+        const tog = document.createElement("span"); tog.className = "relax-toggle"; tog.textContent = "−";
+        const ttl = document.createElement("h4"); ttl.className = "relax-title"; ttl.textContent = "New " + cfg.noun;
+        head.append(tog, ttl); card.appendChild(head);
+        card.appendChild(editor(draft, "draft", saveDraft, () => { draft = null; render(); }));
+        box.appendChild(card);
+      }
+    }
+    const blank = b => !b.title.trim() && !b.body.trim();
+    function unsaved() {
+      if (draft && !blank(draft)) return true;
+      for (const [id, b] of editing) {
+        const r = items.find(x => x.id === id);
+        if (r && (b.title !== r.title || b.body !== r.body)) return true;
+      }
+      return false;
+    }
+    async function saveDraft() {
+      if (!draft) return true;
+      if (blank(draft)) { draft = null; render(); return true; }
+      if (!sb) return false;
+      const row = { title: draft.title.trim() || "Untitled", body: draft.body };
+      const { data, error } = await sb.from(cfg.table).insert(row).select("id,title,body");
+      if (error) { setStatus("Couldn’t save: " + error.message); return false; }
+      if (data && data[0]) { items.push(data[0]); open.add(data[0].id); }
+      draft = null; render(); return true;
+    }
+    async function saveEdit(r) {
+      const b = editing.get(r.id); if (!b) return true;
+      const title = b.title.trim() || "Untitled", body = b.body;
+      if (sb) {
+        const { error } = await sb.from(cfg.table).update({ title, body }).eq("id", r.id);
+        if (error) { setStatus("Couldn’t save: " + error.message); return false; }
+      }
+      r.title = title; r.body = body;
+      editing.delete(r.id); open.add(r.id); render(); return true;
     }
     async function add() {
       if (!sb) return;
-      const { data, error } = await sb.from(cfg.table).insert({ title: cfg.newTitle, body: "" }).select();
-      if (error) { setStatus("Couldn’t add: " + error.message); return; }
-      if (data && data[0]) { items.push(data[0]); editing.add(data[0].id); } render();
-    }
-    async function save(r, title, body) {
-      r.title = title.trim() || "Untitled"; r.body = body;
-      editing.delete(r.id); open.add(r.id); render();
-      if (sb) { const { error } = await sb.from(cfg.table).update({ title: r.title, body: r.body }).eq("id", r.id);
-        if (error) setStatus("Couldn’t save: " + error.message); }
+      if (unsaved()) {
+        if (confirm("Save your current " + cfg.noun + " first?\n\nOK = save it · Cancel = discard it")) {
+          let ok = await saveDraft();
+          for (const id of [...editing.keys()]) { const r = items.find(x => x.id === id); if (r) ok = (await saveEdit(r)) && ok; }
+          if (!ok) return;
+        } else { draft = null; editing.clear(); }
+      }
+      draft = { title: "", body: "" }; focusId = "draft"; render();
     }
     async function remove(r) {
       if (!confirm("Delete “" + (r.title || "this " + cfg.noun) + "”?")) return;
-      if (sb) await sb.from(cfg.table).delete().eq("id", r.id);
+      if (sb) {
+        const { error } = await sb.from(cfg.table).delete().eq("id", r.id);
+        if (error) { setStatus("Couldn’t delete: " + error.message); return; }
+      }
       const i = items.indexOf(r); if (i >= 0) items.splice(i, 1);
       open.delete(r.id); editing.delete(r.id); render();
     }
     $(cfg.addId).onclick = add;
-    function clear() { items.length = 0; open.clear(); editing.clear(); render(); }
+    function clear() { items.length = 0; open.clear(); editing.clear(); draft = null; render(); }
     return { load, clear };
   }
   const relaxCards = cardList({ table: "relax", listId: "relaxList", addId: "relaxAdd", empty: "No tips yet. Add one below.",
-    newTitle: "New tip", titlePh: "Title", bodyPh: "What helps?", noun: "tip" });
+    titlePh: "Title", bodyPh: "What helps?", noun: "tip" });
   const punchCards = cardList({ table: "punchlines", listId: "punchList", addId: "punchAdd", empty: "No jokes yet. Add one below.",
-    newTitle: "New joke", titlePh: "Setup", bodyPh: "Punchline", noun: "joke" });
+    titlePh: "Setup", bodyPh: "Punchline", noun: "joke" });
   // ---------- emergency kit ----------
   const kit = [];
   async function loadKit() {
