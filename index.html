@@ -161,7 +161,9 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
 .wxb i{width:9px;height:9px;border-radius:50%;display:inline-block}
 .wxb[aria-pressed=true]{border-color:var(--ink);background:var(--mist);font-weight:600}
 .wx-rows{display:grid;gap:8px}
-.wx-rows .mixrow{grid-template-columns:128px 1fr 74px}
+.wx-rows .mixrow{grid-template-columns:150px 1fr auto}
+.wx-rows .n{white-space:nowrap}
+.bar-empty{background:transparent;border:1.5px dashed var(--rule);height:18px;align-items:center;padding:0 8px;font-size:.72rem;color:var(--ink-soft);white-space:nowrap}
 .wx-name{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .wx-name i{width:10px;height:10px;border-radius:3px;flex:none}
 .wx-rows .bar span + span{margin-left:2px}
@@ -457,7 +459,7 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
 
       <div class="panel">
         <h3>Weather &amp; you</h3>
-        <p class="hint">How you actually felt on each kind of day, over all your entries. Every weather has its own color, and none of them means good or bad.</p>
+        <p class="hint">For each kind of weather, how your bullets on those days felt, using the feeling colors below. Weather colors don’t mean good or bad.</p>
         <div id="wxChart"></div>
       </div>
 
@@ -1222,15 +1224,16 @@ form{display:grid;gap:12px;border-top:2px dashed var(--rule);padding-top:16px}
       const row = document.createElement("div"); row.className = "mixrow";
       const name = document.createElement("span"); name.className = "wx-name";
       name.innerHTML = `<i style="background:${w.c}"></i><span></span>`;
-      name.lastChild.textContent = `${w.e} ${w.l} · ${days}d`;
-      const bar = document.createElement("div"); bar.className = "bar";
+      name.lastChild.textContent = `${w.e} ${w.l} · ${days} day${days > 1 ? "s" : ""}`;
+      const bar = document.createElement("div"); bar.className = "bar" + (n ? "" : " bar-empty");
+      if (!n) bar.textContent = "add a bullet on a " + w.l.toLowerCase() + " day to fill this";
       feels.forEach((c, k) => { if (c) {
         const sp = document.createElement("span"); sp.style.width = (c/n*100) + "%"; sp.style.background = feelVar(k+1);
         sp.title = `${w.l} days: ${c} ${FEELS[k].l} bullet${c>1?"s":""}`; bar.appendChild(sp);
       } });
       const avg = n ? FEELS[Math.round(feels.reduce((a,c,k) => a + c*(k+1), 0) / n) - 1] : null;
       const lab = document.createElement("span"); lab.className = "n";
-      lab.textContent = avg ? `${avg.e} ${avg.l}` : "no bullets";
+      lab.textContent = avg ? `mostly ${avg.e} ${avg.l}` : "";
       row.title = n ? `${w.l}: ${days} day${days>1?"s":""}, ${n} bullet${n>1?"s":""}, mostly ${avg.l}` : `${w.l}: ${days} day${days>1?"s":""}, no bullets yet`;
       row.append(name, bar, lab); rows.appendChild(row);
     });
